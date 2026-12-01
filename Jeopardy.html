@@ -1,0 +1,552 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Costing Jeopardy</title>
+<style>
+:root{
+--blue:#0a49a6;
+--blue-dark:#073a84;
+--gold:#ffd24a;
+--board-gap:10px;
+--card-depth:28px;
+}
+*{box-sizing:border-box}
+body{
+font-family: system-ui, Arial, sans-serif;
+display:flex;flex-direction:column;align-items:center;
+background: radial-gradient(1200px 700px at 50% -200px, #f2f6ff 0%, #e9efff 30%, #cfdafc 100%) fixed;
+margin:0; min-height:100vh;
+}
+h1{ color:#173e8c; margin:22px 0 6px; text-shadow:0 2px 0 #fff;}
+a.source{ font-size:14px; color:#334; margin-bottom:8px; text-decoration:none}
+a.source:hover{ text-decoration:underline }
+.topbar {
+width:min(1100px,95vw);
+display:flex;
+justify-content:space-between;
+align-items:center;
+gap:10px;
+margin-bottom:8px;
+}
+.btn-reset{
+padding:8px 12px; border-radius:10px; font-weight:800; cursor:pointer;
+border:2px solid #0d3a85; color:#fff; background:linear-gradient(180deg,#1362ff,#0d3a85);
+box-shadow:0 8px 18px rgba(0,0,0,.25);
+}
+.btn-reset:hover{ transform: translateY(-1px) }
+.btn-reset:active{ transform: translateY(0) }
+/* Stage + board */
+.stage{ perspective: 1200px; width:min(1100px, 95vw); visibility:hidden; }
+#game-board{
+display:grid;
+grid-template-columns: repeat(5, 1fr);
+grid-auto-rows: 120px;
+gap: var(--board-gap);
+padding: var(--board-gap);
+border-radius:18px;
+background: linear-gradient(180deg, #0e1a3a, #01060f);
+box-shadow:
+0 20px 45px rgba(0,0,0,.35),
+inset 0 0 0 4px #000;
+transform: rotateX(8deg);
+transform-origin: top center;
+}
+.category, .card{
+position:relative;
+border-radius:14px;
+user-select:none;
+transform-style: preserve-3d;
+transition: transform .2s ease, box-shadow .2s ease, filter .2s ease;
+box-shadow:
+0 var(--card-depth) calc(var(--card-depth) + 12px) rgba(0,0,0,.35),
+inset 0 0 0 1px rgba(255,255,255,.15);
+}
+.category{
+background: linear-gradient(180deg, #004fbf 0%, #003d93 60%, #003684 100%);
+color:#fff; font-weight:800; text-transform:uppercase; letter-spacing:.3px;
+display:flex; justify-content:center; align-items:center; text-align:center;
+border:1px solid #00122c;
+text-shadow:0 2px 0 rgba(0,0,0,.35);
+padding:8px;
+}
+.card{
+cursor:pointer; font-weight:900; color: var(--gold);
+background:
+radial-gradient(80% 80% at 50% 25%, rgba(255,255,255,.18), rgba(255,255,255,0) 60%),
+linear-gradient(180deg, var(--blue) 0%, var(--blue-dark) 100%);
+border:1px solid #031b3f;
+display:flex; justify-content:center; align-items:center; text-align:center;
+font-size: clamp(16px, 2.4vw, 26px);
+text-shadow: 0 2px 0 #000, 0 0 10px rgba(255,210,74,.35);
+padding:10px;
+}
+.card.tilt:hover{
+transform: translateZ(10px) rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg));
+box-shadow:
+0 24px 48px rgba(0,0,0,.4),
+0 0 24px rgba(255,210,74,.15),
+inset 0 0 0 1px rgba(255,255,255,.18);
+filter: saturate(1.1);
+}
+.card:active{ transform: translateZ(0) scale(.985); box-shadow: 0 12px 18px rgba(0,0,0,.45), inset 0 0 0 1px rgba(255,255,255,.12); }
+.card.disabled{ cursor:default; color:#bfc7da; background: linear-gradient(180deg,#6b7aa6,#4e5b85); text-shadow:none; filter:grayscale(.2) brightness(.92); }
+#question-display{ width:min(1000px, 92vw); text-align:center; margin:16px 0 6px; }
+#question-display h2{ margin:8px 0 6px; color:#0d2b6f }
+#question-display p { font-size: 22px; line-height: 1.4; }
+#score{ font-size:24px; font-weight:800; color:#0d2b6f; margin:0 0 8px 0 }
+.answer-container{ display:flex; justify-content:center; flex-wrap:wrap; gap:10px; margin-top:14px }
+.answer-btn{
+margin:0; padding:10px 16px; font-size:18px; cursor:pointer;
+border:2px solid #0d3a85; border-radius:10px; font-weight:800; color:#fff;
+background: linear-gradient(180deg,#1362ff,#0d3a85);
+box-shadow: 0 8px 18px rgba(0,0,0,.25);
+transition: transform .12s ease, box-shadow .12s ease, filter .12s ease;
+}
+.answer-btn:hover{ transform: translateY(-2px); box-shadow:0 12px 26px rgba(0,0,0,.28) }
+.answer-btn:active{ transform: translateY(0); box-shadow:0 8px 18px rgba(0,0,0,.25) }
+.answer-btn.disabled{ background:#aab4cc; color:#445; cursor:not-allowed; border-color:#889 }
+.feedback{ margin-top:10px; font-size:18px; font-weight:800 }
+.dd-overlay{
+position: fixed; inset:0; display:none; align-items:center; justify-content:center;
+z-index: 9999; pointer-events:none;
+background: radial-gradient(60% 60% at 50% 50%, rgba(255,255,255,.08), rgba(0,0,0,.7));
+}
+.dd-overlay.active{ animation: dd-bg 1.2s ease-in-out 2; }
+.dd-text{
+font-size: clamp(40px, 7vw, 120px);
+font-weight: 900; color:#ffe17a; letter-spacing:2px;
+text-shadow:
+0 0 12px rgba(255,225,122,.9),
+0 0 40px rgba(255,225,122,.6),
+0 6px 0 #000;
+animation: flash 1.2s steps(2, jump-none) 2, wobble .9s ease-in-out 2;
+}
+@keyframes flash{ 0%,49%{opacity:1;filter:drop-shadow(0 0 24px rgba(255,225,122,.85));} 50%,100%{opacity:0;filter:none;} }
+@keyframes wobble{ 0%{transform:scale(1) rotate(0)} 50%{transform:scale(1.06) rotate(-2deg)} 100%{transform:scale(1) rotate(0)} }
+@keyframes dd-bg{ 0%{background: radial-gradient(40% 40% at 50% 50%, rgba(255,255,255,.12), rgba(0,0,0,.9));} 100%{background: radial-gradient(60% 60% at 50% 50%, rgba(255,255,255,.08), rgba(0,0,0,.7));} }
+.flash-ring{ position:absolute; inset:-3px; border-radius:14px; pointer-events:none; box-shadow:0 0 0 3px rgba(255,225,122,.95), 0 0 30px 6px rgba(255,225,122,.6); animation: ring 1.2s ease-in-out 2; }
+@keyframes ring{ 0%{opacity:1;transform:scale(1)} 50%{opacity:.1;transform:scale(.96)} 100%{opacity:1;transform:scale(1)} }
+.daily-double-banner{ color:#b30000; font-weight:900; font-size:22px; margin:8px 0 }
+#review{
+width:min(1000px, 92vw);
+margin:14px 0 24px 0;
+padding:12px;
+background:#fff;
+border:1px solid #ccd3e0;
+border-radius:12px;
+box-shadow:0 6px 20px rgba(0,0,0,.08);
+}
+#review h3{ margin:0 0 8px 0; color:#0d2b6f }
+.missed{ margin:8px 0; text-align:left }
+.missed .q{ font-weight:700 }
+.missed .a{ margin-left:8px }
+/* Google-inspired classroom theme */
+:root{--blue:#4285f4;--blue-dark:#1967d2;--gold:#fff;--card-depth:28px}
+body{background:#f8fafd;color:#202124;border-top:6px solid transparent;border-image:linear-gradient(90deg,#4285f4 25%,#ea4335 25%,#ea4335 50%,#fbbc04 50%,#fbbc04 75%,#34a853 75%) 1;padding:0 0 28px}
+h1{font-size:clamp(26px,4vw,42px);color:#202124;letter-spacing:-1px;text-shadow:none;text-align:center;padding:0 14px;margin:22px 0 8px}
+a.source{color:#1967d2;font-size:15px}.instructions{color:#5f6368;text-align:center;font-size:14px;margin:8px 20px 20px;line-height:1.6}
+.topbar{background:white;border:1px solid #dadce0;padding:14px 18px;border-radius:16px;flex-wrap:wrap;margin-bottom:16px}#team-scores{line-height:1.8}#progress{font-size:13px;color:#5f6368}
+.btn-reset,.answer-btn{background:#1967d2;border:0;box-shadow:none;border-radius:8px}.btn-reset:hover,.answer-btn:hover{background:#185abc;box-shadow:0 2px 6px #20212426}
+.stage{perspective:1200px}#game-board{transform:rotateX(8deg);transform-origin:top center;background:linear-gradient(180deg,#e8f0fe,#c5d5ee);box-shadow:0 20px 45px rgba(32,33,36,.3),inset 0 0 0 4px #d2e3fc;border:1px solid #dadce0;grid-template-columns:repeat(5,minmax(0,1fr));grid-template-rows:86px repeat(3,95px);grid-auto-rows:auto;padding:14px;gap:12px}
+.category,.card{box-shadow:0 var(--card-depth) calc(var(--card-depth) + 12px) rgba(32,33,36,.28),inset 0 0 0 1px rgba(255,255,255,.3);border-radius:14px;transform-style:preserve-3d}.category{background:#e8f0fe;color:#174ea6;border:0;border-top:4px solid #4285f4;text-transform:none;font-size:16px;letter-spacing:0}
+.category:nth-child(2){background:#fce8e6;color:#a50e0e;border-color:#ea4335}.category:nth-child(3){background:#fef7e0;color:#785400;border-color:#fbbc04}.category:nth-child(4){background:#e6f4ea;color:#137333;border-color:#34a853}
+.card{background:radial-gradient(80% 80% at 50% 25%,rgba(255,255,255,.22),transparent 60%),linear-gradient(180deg,#4285f4,#1967d2);border:1px solid #174ea6;text-shadow:0 2px 0 rgba(0,0,0,.35);color:#fff;font-size:30px;font-family:inherit}.card.tilt:hover{transform:translateZ(10px) rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg));box-shadow:0 24px 48px rgba(32,33,36,.4),0 0 24px rgba(66,133,244,.25),inset 0 0 0 1px rgba(255,255,255,.3);filter:saturate(1.1)}.card.tilt:active{transform:translateZ(0) scale(.985);box-shadow:0 12px 18px rgba(32,33,36,.3)}.card.disabled{background:linear-gradient(180deg,#eef0f3,#dadce0);color:#80868b;filter:none;text-shadow:none;box-shadow:0 6px 14px rgba(32,33,36,.15)}.card.disabled:hover{transform:none;box-shadow:none}
+#question-display{background:white;border:1px solid #dadce0;border-radius:16px;padding:16px 24px;scroll-margin-top:16px;margin-top:22px}#question-display h2{color:#174ea6;font-size:22px}#question-display p{font-size:21px} .answer-container{display:grid;grid-template-columns:1fr;text-align:left}.answer-btn{text-align:left;font-weight:500;line-height:1.45;padding:14px 18px;font-size:18px}.answer-btn.disabled{background:#eef0f3;color:#5f6368;border:0}#question-display .explanation{font-size:17px;color:#3c4043;line-height:1.6}#question-display .slide-source{font-size:13px;color:#5f6368}.next-btn{display:block;margin:18px auto 0}.daily-double-banner{color:#a50e0e}.dd-overlay.active,.dd-text{animation:none}.dd-text{color:#fbbc04;text-shadow:none}
+button:focus-visible,a:focus-visible{outline:3px solid #202124;outline-offset:4px}
+@media(max-width:650px){#game-board{gap:5px;padding:7px;grid-template-rows:100px repeat(3,70px)}.category{font-size:11px;padding:3px;overflow-wrap:anywhere}.card{font-size:22px}.topbar{padding:10px}#question-display{padding:12px}#question-display p{font-size:18px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+<h1>Costing Jeopardy</h1>
+<p class="instructions">15 questions · Two teams · Correct: add the value · Incorrect: subtract it · One Daily Double at 2× value</p>
+<div class="topbar">
+<div id="team-scores">
+<span id="team1-label" style="font-weight:800;color:#0d2b6f;">Team 1</span>: <span id="score1">0</span>
+&nbsp;|&nbsp;
+<span id="team2-label" style="font-weight:800;color:#b00020;">Team 2</span>: <span id="score2">0</span>
+&nbsp;|&nbsp;
+<span id="turn-indicator" style="font-weight:700;">Team 1's Turn</span>
+</div>
+<span id="progress">0 / 15 answered</span>
+<button class="btn-reset" id="reset-btn" title="Start a fresh round">Reset Game</button>
+</div>
+<div class="stage">
+<div id="game-board">
+<div class="category">Telemetry & Traces</div><div class="category">Consumption Options</div><div class="category">Model Routing</div><div class="category">Context Caching</div><div class="category">Cost Scenarios</div>
+<!-- cards injected -->
+</div>
+</div>
+<div id="question-display" aria-live="polite"><p>Choose a value to begin.</p></div>
+<div id="review" style="display:none;"></div>
+<div id="dd-overlay" class="dd-overlay"><div class="dd-text">DAILY&nbsp;DOUBLE!</div></div>
+<script>
+const categories = ["Telemetry & Traces", "Consumption Options", "Model Routing", "Context Caching", "Cost Scenarios"];
+// 15 questions (3 per category). Correct answers randomized at click time.
+const questions = [
+  [
+    {
+      "q": "Which telemetry metric directly tracks how many input and output tokens an agent uses?",
+      "a": [
+        "Token usage",
+        "Queries per second (QPS)",
+        "Error rate"
+      ],
+      "correct": 0,
+      "explanation": "The deck lists token usage as a metric and provides gen_ai.usage.input_tokens and gen_ai.usage.output_tokens as semantic convention examples.",
+      "slide": 4
+    },
+    {
+      "q": "You need to inspect the duration of one expensive tool call inside a request. Which tracing unit represents that call?",
+      "a": [
+        "A span",
+        "A multi-turn session",
+        "An administrative audit log"
+      ],
+      "correct": 0,
+      "explanation": "A span is one timed unit of work, such as an LLM call or tool call. A trace collects spans for an end-to-end request.",
+      "slide": 6
+    },
+    {
+      "q": "A single user turn triggers an agent, an LLM call, and a tool call. What groups these spans into one end-to-end record?",
+      "a": [
+        "A trace",
+        "A token counter",
+        "A model reservation"
+      ],
+      "correct": 0,
+      "explanation": "A trace captures the spans for a request or single user-agent turn. A session can contain multiple traces across a conversation.",
+      "slide": 5
+    }
+  ],
+  [
+    {
+      "q": "Which consumption option does the deck identify as the default for everyday use with variable traffic?",
+      "a": [
+        "Standard PayGo",
+        "Provisioned Throughput",
+        "Batch Inference"
+      ],
+      "correct": 0,
+      "explanation": "Standard PayGo uses standard per-token pricing and fits variable demand.",
+      "slide": 12
+    },
+    {
+      "q": "Which option best fits a critical, steady, always-on workload needing SLA coverage?",
+      "a": [
+        "Provisioned Throughput",
+        "Flex PayGo",
+        "Batch Inference"
+      ],
+      "correct": 0,
+      "explanation": "The deck recommends commitment-based Provisioned Throughput for critical steady-state workloads needing an SLA.",
+      "slide": 12
+    },
+    {
+      "q": "A near-real-time task can tolerate slower responses and higher throttling to reduce costs. Which option fits the deck’s guidance?",
+      "a": [
+        "Flex PayGo",
+        "Priority PayGo",
+        "An oversized Provisioned Throughput reservation"
+      ],
+      "correct": 0,
+      "explanation": "Flex PayGo trades response speed and availability under load for discounted per-token pricing. Batch is suited to large asynchronous backlogs.",
+      "slide": 13
+    }
+  ],
+  [
+    {
+      "q": "In the deck’s model-routing example, which model handles simple classification, extraction, and translation?",
+      "a": [
+        "Gemini 2.5 Flash-Lite",
+        "Gemini 2.5 Pro",
+        "A dedicated router LLM for every answer"
+      ],
+      "correct": 0,
+      "explanation": "The example routes simple tasks to Flash-Lite, general conversation and summarisation to Flash, and complex reasoning to Pro.",
+      "slide": 14
+    },
+    {
+      "q": "Which routing pattern embeds example utterances and matches incoming queries using vector similarity?",
+      "a": [
+        "Semantic routing",
+        "Rule-based routing",
+        "LLM-based routing"
+      ],
+      "correct": 0,
+      "explanation": "Semantic routing compares query representations with example utterances through similarity search.",
+      "slide": 15
+    },
+    {
+      "q": "A router handles ambiguous queries well but adds another inference call’s cost and latency. Which pattern is this?",
+      "a": [
+        "LLM-based routing",
+        "Rule-based routing",
+        "Semantic routing"
+      ],
+      "correct": 0,
+      "explanation": "An LLM-based router uses a dedicated model to classify each query. The deck highlights the additional inference overhead.",
+      "slide": 15
+    }
+  ],
+  [
+    {
+      "q": "Which repeated content does the deck recommend caching to avoid re-processing tokens?",
+      "a": [
+        "System instructions and reference documents",
+        "Only newly generated answers",
+        "Only unique content used once"
+      ],
+      "correct": 0,
+      "explanation": "Context caching reuses common input content, including system instructions, reference documents, and long conversation context.",
+      "slide": 16
+    },
+    {
+      "q": "How should prompts be organized to encourage implicit cache hits, according to the deck?",
+      "a": [
+        "Put large shared content first and send requests with similar prefixes close together",
+        "Randomize the shared prefix on every request",
+        "Put all shared content after a unique request-specific prefix"
+      ],
+      "correct": 0,
+      "explanation": "The deck recommends placing common content at the start and sending requests with matching prefixes near one another.",
+      "slide": 16
+    },
+    {
+      "q": "You want to create, update, and delete reusable caches through the Gemini API. Which caching approach provides that control?",
+      "a": [
+        "Explicit caching",
+        "Implicit caching",
+        "Batch inference"
+      ],
+      "correct": 0,
+      "explanation": "Explicit caching uses API-managed caches. The deck lists a default time to live (TTL) of 60 minutes.",
+      "slide": 16
+    }
+  ],
+  [
+    {
+      "q": "Thousands of documents need overnight summarisation with no immediate response required. Which option best fits?",
+      "a": [
+        "Batch Inference",
+        "Priority PayGo",
+        "A separate Provisioned Throughput reservation for every document"
+      ],
+      "correct": 0,
+      "explanation": "The deck recommends Batch Inference for large asynchronous backlogs such as document summarisation.",
+      "slide": 13
+    },
+    {
+      "q": "Using the deck’s illustrative 50% batch discount, what would a $200 eligible standard-inference workload cost in batch, assuming everything else stays the same?",
+      "a": [
+        "$100",
+        "$150",
+        "$50"
+      ],
+      "correct": 0,
+      "explanation": "Illustrative calculation: $200 × (1 − 0.50) = $100. This uses the deck’s stated discount, not a current price quote.",
+      "slide": 11
+    },
+    {
+      "q": "A workload has steady critical traffic, bursts, simple queries, and repeated documents. Which plan best combines the deck’s cost controls?",
+      "a": [
+        "Right-size baseline Provisioned Throughput, use PayGo for spillover, route to suitable smaller models, and cache repeated context",
+        "Reserve for the maximum possible peak, send every query to Pro, and resend every document uncached",
+        "Send all critical requests to overnight batch processing and stop measuring token usage"
+      ],
+      "correct": 0,
+      "explanation": "Combine workload classification, a suitable consumption tier, model routing, and context caching. These address different sources of cost.",
+      "slide": 17
+    }
+  ]
+];
+let score1 = 0, score2 = 0, answered = 0;
+let questionActive = false;
+let currentTeam = 1; // 1 or 2
+const total = 15;
+const board = document.getElementById("game-board"),
+qdisp = document.getElementById("question-display"),
+sdisp1 = document.getElementById("score1"),
+sdisp2 = document.getElementById("score2"),
+turnIndicator = document.getElementById("turn-indicator"),
+review = document.getElementById("review");
+const ddOverlay = document.getElementById("dd-overlay");
+const ddAudio = document.getElementById("dd-audio");
+const shuffleRegistry = new Map();
+const missedQuestions = [];
+// Random Daily Double position
+const dailyDouble = { col: Math.floor(Math.random() * 5), row: Math.floor(Math.random() * 3) };
+document.getElementById('reset-btn').addEventListener('click', () => location.reload());
+function createBoard() {
+// Inject 3 rows x 5 cols of value cards
+for (let row = 0; row < 3; row++) {
+for (let col = 0; col < 5; col++) {
+const card = document.createElement("button");
+card.className = "card tilt";
+card.textContent = `$${(row + 1) * 100}`;
+card.setAttribute("aria-label", `${categories[col]} for ${(row + 1) * 100} dollars`);
+card.dataset.col = col;
+card.dataset.row = row;
+card.addEventListener("mousemove", (e) => {
+const r = card.getBoundingClientRect();
+const x = (e.clientX - r.left) / r.width;
+const y = (e.clientY - r.top) / r.height;
+card.style.setProperty("--ry", `${(x - 0.5) * 10}deg`);
+card.style.setProperty("--rx", `${(0.5 - y) * 10}deg`);
+});
+card.addEventListener("mouseleave", () => {
+card.style.removeProperty("--ry");
+card.style.removeProperty("--rx");
+});
+card.onclick = () => handleCardClick(card);
+board.appendChild(card);
+}
+}
+// Reveal after injection to avoid flash
+document.querySelector('.stage').style.visibility = 'visible';
+}
+function handleCardClick(card){
+if (questionActive || card.classList.contains("disabled")) return;
+questionActive = true;
+const col = +card.dataset.col;
+const row = +card.dataset.row;
+const isDD = (col === dailyDouble.col && row === dailyDouble.row);
+if (isDD){
+triggerDailyDouble(card, () => showQuestion(col, row, card, true));
+} else {
+showQuestion(col, row, card, false);
+}
+}
+function triggerDailyDouble(card, onDone){
+const ring = document.createElement("div");
+ring.className = "flash-ring";
+card.appendChild(ring);
+if (ddAudio) {
+try { ddAudio.currentTime = 0; ddAudio.play().catch(()=>{}); } catch(e){}
+}
+ddOverlay.classList.add('active');
+ddOverlay.style.display = "flex";
+setTimeout(() => {
+ddOverlay.style.display = "none";
+ddOverlay.classList.remove('active');
+ring.remove();
+onDone();
+}, 2400);
+}
+function showQuestion(categoryIndex, difficulty, card, isDailyDouble){
+const q = questions[categoryIndex][difficulty];
+const options = q.a.map((text, origIdx) => ({ text, origIdx }));
+// Shuffle choices so the correct answer position is random each time
+for (let i = options.length - 1; i > 0; i--) {
+const j = Math.floor(Math.random() * (i + 1));
+[options[i], options[j]] = [options[j], options[i]];
+}
+const shuffledCorrectIndex = options.findIndex(o => o.origIdx === q.correct);
+const key = `${categoryIndex}-${difficulty}`;
+shuffleRegistry.set(key, { shuffledCorrectIndex, isDailyDouble });
+const dailyDoubleBanner = isDailyDouble ? `<div class="daily-double-banner">🎉 DAILY DOUBLE! 🎉</div>` : "";
+qdisp.innerHTML = `
+${dailyDoubleBanner}
+<h2>${categories[categoryIndex]} for $${(difficulty + 1) * 100}${isDailyDouble ? " (x2)" : ""}</h2>
+<div style="font-size:18px;margin-bottom:6px;font-weight:700;">${currentTeam === 1 ? "Team 1" : "Team 2"}'s Turn</div>
+<p>${q.q}</p>
+<div class="answer-container">
+${options.map((opt, i) =>
+`<button class="answer-btn" data-ans="${i}" data-key="${key}">${opt.text}</button>`
+).join("")}
+</div>
+`;
+card.classList.add("disabled");
+card.disabled = true;
+qdisp.scrollIntoView({behavior:"smooth",block:"start"});
+qdisp.querySelector(".answer-btn").focus({preventScroll:true});
+document.querySelectorAll('.answer-btn').forEach(btn => {
+btn.addEventListener('click', () => {
+if (btn.classList.contains('disabled')) return;
+const chosenIndex = parseInt(btn.getAttribute('data-ans'), 10);
+const k = btn.getAttribute('data-key');
+checkAnswer(categoryIndex, difficulty, chosenIndex, k);
+}, { once: true });
+});
+}
+function checkAnswer(cat, diff, chosenShuffledIndex, key){
+const q = questions[cat][diff];
+const reg = shuffleRegistry.get(key);
+const isCorrect = (chosenShuffledIndex === reg.shuffledCorrectIndex);
+let val = (diff + 1) * 100;
+if (reg.isDailyDouble) val *= 2;
+document.querySelectorAll(".answer-btn").forEach(b => {
+b.disabled = true; b.classList.add("disabled");
+});
+let feedback = "";
+if (isCorrect) {
+if (currentTeam === 1) {
+score1 += val;
+} else {
+score2 += val;
+}
+feedback = `<p class="feedback" style="color:green;">✅ Correct! +$${val.toLocaleString()} (${currentTeam === 1 ? 'Team 1' : 'Team 2'})</p>`;
+} else {
+if (currentTeam === 1) {
+score1 -= val;
+} else {
+score2 -= val;
+}
+const correctText = q.a[q.correct];
+const chosenBtn = document.querySelector(`.answer-btn[data-ans="${chosenShuffledIndex}"][data-key="${key}"]`);
+const chosenPretty = chosenBtn ? chosenBtn.textContent : "(your choice)";
+feedback = `<p class="feedback" style="color:#b00020;">❌ Wrong! −$${val.toLocaleString()} (${currentTeam === 1 ? 'Team 1' : 'Team 2'})<br/>Correct answer: <em>${correctText}</em></p>`;
+missedQuestions.push({
+category: categories[cat],
+value: `$${(diff+1)*100}${reg.isDailyDouble ? " (x2)" : ""}`,
+question: q.q,
+yourAnswer: chosenPretty,
+correctAnswer: correctText,
+team: currentTeam
+});
+}
+sdisp1.textContent = score1;
+sdisp2.textContent = score2;
+// Alternate team for next turn
+currentTeam = currentTeam === 1 ? 2 : 1;
+turnIndicator.textContent = `Team ${currentTeam}'s Turn`;
+qdisp.innerHTML += feedback + `<p class="explanation">${q.explanation}</p><p class="slide-source">Source: M3L5 Observability, Tracing &amp; Cost optimisation, slide ${q.slide}</p>`;
+questionActive = false;
+document.getElementById("progress").textContent = `${answered + 1} / ${total} answered`;
+if (++answered === total) endGame();
+else {
+const next = document.createElement("button"); next.className="answer-btn next-btn"; next.textContent="Next question ↑";
+next.onclick=()=>{document.querySelector(".card:not(.disabled)").focus(); document.querySelector(".stage").scrollIntoView({behavior:"smooth",block:"center"});};
+qdisp.appendChild(next);
+}
+}
+function endGame(){
+turnIndicator.textContent = "Round complete";
+qdisp.innerHTML += `<h2 style="margin-top:12px">Game Over!</h2><p>Final Scores:<br>Team 1: $${score1.toLocaleString()}<br>Team 2: $${score2.toLocaleString()}</p>`;
+let winner = '';
+if (score1 > score2) winner = 'Team 1 wins!';
+else if (score2 > score1) winner = 'Team 2 wins!';
+else winner = "It's a tie!";
+qdisp.innerHTML += `<h3>${winner}</h3>`;
+if (missedQuestions.length){
+const items = missedQuestions.map(m =>
+`<div class="missed">
+<div class="q">(${m.category} • ${m.value}) ${m.question}</div>
+<div class="a">Your answer: <em>${m.yourAnswer}</em> (Team ${m.team})</div>
+<div class="a">Correct: <strong>${m.correctAnswer}</strong></div>
+</div>`
+).join("");
+review.style.display = "block";
+review.innerHTML = `<h3>Review: Questions to Revisit (${missedQuestions.length})</h3>${items}`;
+} else {
+review.style.display = "block";
+review.innerHTML = `<h3>Perfect Round!</h3><p>You answered all questions correctly 🎉</p>`;
+}
+}
+// Build board on load
+createBoard();
+</script>
+</body>
+</html>
